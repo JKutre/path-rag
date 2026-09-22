@@ -1,0 +1,12 @@
+.venv/
+__pycache__/
+*.pyc
+.DS_Store
+
+data/raw/
+data/images/
+data/grouped_*.json
+data/description_bank_*.json
+
+db/*.pkl
+results/
