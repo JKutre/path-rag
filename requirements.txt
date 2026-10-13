@@ -3,3 +3,7 @@ numpy
 Pillow
 torch
 transformers==4.57.2
+openai
+pandas
+matplotlib
+streamlit

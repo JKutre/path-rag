@@ -1,4 +1,5 @@
 from pathlib import Path
+import os
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -18,8 +19,17 @@ PLIP_MODEL = "vinid/plip"
 EMBED_DIM  = 512
 
 TOP_K            = 3
-FUSION_ALPHA     = 0.7
+FUSION_ALPHA     = 0.7 # image+text fusion weight 
+                       # weight on the image vs the question
 GATE_THRESHOLD   = 0.60
 
 for d in (DATA_DIR, IMAGES_DIR, DB_DIR, RESULTS_DIR):
     d.mkdir(parents=True, exist_ok=True)
+
+LLM_MODEL = "llama3.1"
+LLM_BASE_URL = "http://localhost:11434/v1"
+LLM_API_KEY = "ollama"
+
+EVAL_SAMPLE_SIZE = 100
+EVAL_SEED = 0
+USE_BERTSCORE = False
