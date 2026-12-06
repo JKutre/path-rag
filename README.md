@@ -1,6 +1,14 @@
+# CS 594: Vector Databases — Programming Project
+
+**University of Illinois Chicago | Fall 2026**  
+**Instructor:** A. Asudeh  
+**Course Website:** https://asudeh.github.io/teaching/archive/cs594fall26
+
 # Pathology Image RAG
 
 A multimodal Retrieval-Augmented Generation system for pathology visual question answering using **PathVQA**, **PLIP embeddings**, a **custom NumPy VectorDB**, **QA-level semantic retrieval**, and **Llama 3.1**.
+
+The project investigates whether pathology image information, vector similarity search, and retrieved textual evidence can be combined to generate useful answers about pathology images.
 
 The final system combines visual and semantic retrieval using adaptive score-level fusion, retrieves compact QA evidence, generates grounded answers, and abstains when retrieval confidence is low.
 
@@ -14,7 +22,7 @@ The final system combines visual and semantic retrieval using adaptive score-lev
 - Processed PathVQA and created image, description, and QA indexes
 - Implemented PLIP image/text embeddings and a custom NumPy VectorDB
 - Implemented image-only, vector-fusion, score-fusion, and QA-level retrieval
-- Designed adaptive fusion and confidence-based abstention
+- Implemented adaptive fusion and confidence-based abstention
 - Integrated Llama 3.1 through Ollama
 - Built the evaluation framework and Streamlit application
 - Conducted validation, ablation studies, and held-out test evaluation
@@ -33,7 +41,7 @@ Visual similarity alone can be misleading because visually similar pathology ima
 The goal is to build a RAG system that:
 
 - retrieves relevant pathology examples
-- combines image and question relevance
+- combines visual and question relevance
 - selects compact supporting evidence
 - generates grounded answers
 - estimates retrieval confidence
@@ -43,15 +51,13 @@ The goal is to build a RAG system that:
 
 # Dataset: PathVQA
 
-The project uses:
+The project uses the recommended **PathVQA** dataset:
 
-```text
-flaviagiammarino/path-vqa
-```
+https://huggingface.co/datasets/flaviagiammarino/path-vqa
 
-PathVQA contains pathology-related images with natural-language questions and answers, including histology slides, gross specimens, diagrams, and illustrations.
+PathVQA contains pathology-related images paired with natural-language questions and answers. It includes histology slides, gross specimens, diagrams, illustrations, and other pathology imagery.
 
-Final training index:
+The final training index contains:
 
 ```text
 2,599 training images
@@ -141,7 +147,11 @@ Gate threshold    = 0.396
 
 # PLIP Embeddings
 
-The project uses:
+The project uses the recommended PLIP model:
+
+https://github.com/pathologyfoundation/plip
+
+Model:
 
 ```text
 vinid/plip
@@ -173,7 +183,7 @@ It supports:
 - exact cosine-similarity search
 - save/load using pickle
 
-Three indexes are used:
+Three indexes are generated locally:
 
 ```text
 db/image_db.pkl
@@ -190,6 +200,8 @@ Stores full-description embeddings used in earlier experiments.
 ### QA DB
 Stores an independent embedding for every QA pair, enabling fine-grained semantic retrieval.
 
+The generated `.pkl` indexes are not committed to GitHub because they can be rebuilt from the dataset.
+
 ---
 
 # Visual and Semantic Retrieval
@@ -198,37 +210,27 @@ For a query image:
 
 ```text
 visual_score =
-cosine(query_image, stored_image)
+cosine(query_image_embedding, stored_image_embedding)
 ```
 
 For a question:
 
 ```text
 semantic_score =
-cosine(question, stored_QA_chunk)
+cosine(question_embedding, stored_QA_embedding)
 ```
 
 For each training image, the strongest associated QA match becomes its semantic relevance score.
 
-This separates:
-
-```text
-How visually similar is the image?
-```
-
-from:
-
-```text
-How relevant is the stored evidence to the question?
-```
+This separates visual similarity from question-specific semantic relevance.
 
 ---
 
 # Adaptive Score-Level Fusion
 
-Early experiments directly combined image and question embeddings, but this did not consistently improve retrieval because of the image/text modality gap.
+Early experiments directly combined image and question embeddings, but this did not consistently improve retrieval.
 
-The final system combines **scores instead of vectors**:
+The final system instead combines independently computed visual and semantic scores:
 
 ```text
 combined_score =
@@ -237,7 +239,7 @@ combined_score =
 (1 - α) × normalized_semantic_score
 ```
 
-The weight depends on question type:
+The fusion weight depends on question type:
 
 ```text
 Yes/No:
@@ -255,13 +257,13 @@ Question type is inferred only from the question text. Gold answers are never us
 
 # QA-Level Evidence
 
-Earlier versions embedded one long description per image. This introduced unrelated information and could exceed PLIP's text input length.
+Earlier versions used one long description for each image. This introduced unrelated information and could be truncated by the PLIP text encoder.
 
-The final system indexes every QA pair independently.
+The final system indexes each QA pair independently.
 
-After selecting the Top-1 image, the system retrieves its **two most semantically relevant QA chunks** and sends only those facts to the generator.
+After selecting the Top-1 image, the system retrieves the **two most semantically relevant QA chunks** associated with that image.
 
-This reduces context noise while preserving query-specific evidence.
+Only those compact evidence chunks are sent to the generator.
 
 ---
 
@@ -269,7 +271,7 @@ This reduces context noise while preserving query-specific evidence.
 
 Generation uses **Llama 3.1** through Ollama.
 
-The LLM does not directly receive the image.
+The LLM does not directly receive the pathology image.
 
 ```text
 Image
@@ -281,7 +283,7 @@ Relevant QA Evidence
 Llama 3.1
 ```
 
-The model receives the question and retrieved QA evidence and is instructed to:
+The generator receives the question and retrieved QA evidence and is instructed to:
 
 - answer using retrieved evidence
 - return exactly `yes` or `no` for binary questions
@@ -294,7 +296,7 @@ A no-retrieval baseline is also included where Llama receives only the question.
 
 # Confidence and Abstention
 
-Visual similarity alone was unreliable because incorrect retrievals could still have similarity scores above `0.90`.
+Visual similarity alone was not reliable because incorrect retrievals could still receive high similarity scores.
 
 The final confidence mechanism uses:
 
@@ -305,7 +307,7 @@ Combined retrieval score
 Top-1 / Top-2 ranking margin
 ```
 
-Each score is converted into a percentile using **validation-set distributions only**.
+Each signal is converted into a percentile using **validation-set distributions only**.
 
 ### Yes/No Confidence
 
@@ -336,7 +338,7 @@ confidence >= 0.396 → ANSWER
 confidence < 0.396  → ABSTAIN
 ```
 
-The confidence value is a ranking signal, not a probability of correctness.
+The confidence score is a ranking signal, not a calibrated probability of correctness.
 
 ---
 
@@ -349,9 +351,7 @@ pathology-rag/
 ├── data/
 │   └── ...
 ├── db/
-│   ├── image_db.pkl
-│   ├── text_db.pkl
-│   └── qa_db.pkl
+│   └── generated locally
 ├── results/
 │   ├── final_test_summary.csv
 │   ├── final_test_per_question.csv
@@ -368,6 +368,7 @@ pathology-rag/
 │   ├── rag.py
 │   ├── retrieve_v5.py
 │   └── vector_db.py
+├── AI_USAGE.md
 ├── requirements.txt
 ├── README.md
 └── .gitignore
@@ -380,7 +381,7 @@ pathology-rag/
 Clone the repository:
 
 ```bash
-git clone <YOUR_REPOSITORY_URL>
+git clone <COURSE_REPOSITORY_URL>
 cd pathology-rag
 ```
 
@@ -419,7 +420,7 @@ Prepare PathVQA:
 python src/load_data.py
 ```
 
-Build description banks:
+Build the description banks:
 
 ```bash
 python src/build_descriptions.py
@@ -431,7 +432,7 @@ Build the vector indexes:
 python src/build_index.py
 ```
 
-Expected indexes:
+This generates:
 
 ```text
 db/image_db.pkl
@@ -449,12 +450,13 @@ streamlit run app/demo.py
 
 The application supports:
 
-- random PathVQA examples
+- random PathVQA test examples
 - custom image uploads
-- adaptive fusion
+- automatic question-type detection
+- adaptive score-level fusion
 - retrieved evidence visualization
-- baseline comparison
-- confidence scores
+- RAG vs. baseline comparison
+- retrieval confidence inspection
 - answer/abstain decisions
 
 ---
@@ -549,7 +551,7 @@ Gated results should always be interpreted together with coverage.
 # What Worked
 
 ### QA-Level Retrieval
-More precise and less noisy than embedding long image descriptions.
+More precise and less noisy than long image descriptions.
 
 ### Score-Level Fusion
 Combining independent visual and semantic scores worked better than directly combining embeddings.
@@ -561,14 +563,14 @@ Yes/No questions benefited from greater semantic weighting, while open-ended que
 A smaller retrieval context produced better final generation quality than K=3 or K=5.
 
 ### Multi-Signal Confidence
-Using visual, semantic, combined, and margin information was more reliable than visual similarity alone.
+Using multiple retrieval signals was more reliable than visual similarity alone.
 
 ### Abstention
-The system could reject weak retrievals rather than confidently return unsupported answers.
+The system could reject weak retrievals instead of confidently returning unsupported answers.
 
 ---
 
-# What Failed
+# What Did Not Work
 
 ### Image-Only Retrieval
 High visual similarity did not guarantee semantic relevance.
@@ -579,17 +581,17 @@ Validation F1 was `0.315`, compared with `0.317` for image-only retrieval.
 ### Long Image Descriptions
 They introduced unrelated facts and could be truncated by the PLIP text encoder.
 
-### Visual-Only Gate
-Incorrect candidates could still have visual similarity above `0.90`.
+### Visual-Only Confidence
+Incorrect candidates could still have high visual similarity.
 
 ### Larger K
-More retrieved evidence increased recall but also introduced noise and reduced answer quality.
+More retrieved evidence increased recall but introduced noise and reduced answer quality.
 
 ---
 
 # Limitations
 
-- PathVQA contains heterogeneous image types such as histology, gross pathology, diagrams, and illustrations.
+- PathVQA contains heterogeneous image types including histology, gross pathology, diagrams, and illustrations.
 - PLIP image and text similarities have different score distributions.
 - The final held-out evaluation contains only 100 questions.
 - There is a validation/test generalization gap (`0.507` validation F1 vs. `0.324` ungated test F1).
@@ -600,40 +602,31 @@ More retrieved evidence increased recall but also introduced noise and reduced a
 
 ---
 
-# Key Findings
+# AI Usage Disclosure
 
-```text
-QA-level chunks > long descriptions
+AI usage for this project is documented separately in:
 
-Score-level fusion > vector-level fusion
+[`AI_USAGE.md`](AI_USAGE.md)
 
-Adaptive α > one fixed α
-
-K = 1 > larger retrieval contexts
-
-Multi-signal confidence > visual-only confidence
-
-Abstention improves reliability on answered queries
-```
+The disclosure describes the tools used, tasks for which assistance was requested, affected code/documentation, and how suggestions were reviewed and verified.
 
 ---
 
 # Video Demo
 
-The demo covers:
+The recorded demonstration includes:
 
-- project objective
+- project objective and architecture
 - PathVQA dataset
-- architecture
 - PLIP embeddings
-- custom VectorDB
+- custom NumPy VectorDB
 - adaptive multimodal retrieval
 - QA-level evidence
-- Llama RAG
+- RAG vs. baseline
 - confidence and abstention
 - evaluation results
-- successes, failures, and limitations
-- Streamlit application
+- limitations
+- working Streamlit application
 
 **Video Demo:**  
 [Watch the project demo](https://youtu.be/dE6iRl17y6o)
