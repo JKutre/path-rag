@@ -636,7 +636,7 @@ The demo covers:
 - Streamlit application
 
 **Video Demo:**  
-[Watch the project demo](ADD_VIDEO_DEMO_LINK_HERE)
+[Watch the project demo](https://youtu.be/dE6iRl17y6o)
 
 ---
 
